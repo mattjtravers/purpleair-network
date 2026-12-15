@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Data Engineering
+
+Follow the engineering principles in docs/data-engineering-principles.md. If a requirement or design doc conflicts with them, stop and flag it rather than choosing silently.
+
 ## Workflow
 
 The user makes every git commit. Leave changes uncommitted at the end of a task and say what is

@@ -1,0 +1,101 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Workflow
+
+The user makes every git commit. Leave changes uncommitted at the end of a task and say what is
+ready to commit; committing is the user's code-review step.
+
+Any change under `.github/workflows/` is verified on GitHub before the next scheduled dispatch,
+because the scheduled workflows run from `main` as soon as it lands and a broken workflow fails
+every run until fixed:
+
+1. Before pushing, confirm every `uses:` ref exists upstream
+   (`git ls-remote --tags https://github.com/<owner>/<action>`); some actions publish only full
+   version tags (e.g. `v10.2.0`) and no floating major tag (`v10`).
+2. After the push, confirm the CI run on the pushed commit succeeds.
+3. Dispatch `ingest-airnow` by hand (it is the cheapest run and spends no PurpleAir points) and
+   confirm it succeeds; it exercises the same setup steps as every scheduled workflow.
+
+`gh` is not installed in the Codespace; query runs through the GitHub REST API with
+`$GITHUB_TOKEN`.
+
+## Commands
+
+This project uses `uv` for dependency and environment management.
+
+```bash
+# Install/sync dependencies (including dev group)
+uv sync --all-groups
+
+# Run the full test suite
+uv run pytest
+
+# Run a single test file or test
+uv run pytest tests/test_placeholder.py
+uv run pytest tests/test_placeholder.py::test_placeholder
+
+# Lint
+uv run ruff check .
+
+# Lint with autofix
+uv run ruff check --fix .
+```
+
+CI (`.github/workflows/ci.yaml`) runs `uv sync --all-groups`, `uv run ruff check .`, and
+`uv run pytest` on every push/PR to `main` — match this locally before pushing.
+
+Python requirement: `>=3.11`. Ruff config: line length 100, rule sets `E`, `F`, `I` (see
+`pyproject.toml`). Add dependencies in `pyproject.toml` via `uv add` as the implementation
+phases require them.
+
+## LID
+- Mode: Full
+- Version: 1.3.0
+
+## Linked-Intent Development (MANDATORY)
+
+**Consult the `linked-intent-dev` skill for ALL code changes.** All changes flow through the arrow of intent in one direction:
+
+```
+HLD → LLDs → EARS → Tests → Code
+```
+
+- **New features and refactors**: full six-phase workflow (HLD check → LLD check/draft → EARS → intent-narrowing edge audit → tests-first → code).
+- **Bug fixes**: walk the arrow like any other change — find where behavior diverged from intent and cascade from there. No short-circuit.
+- **If unsure**: use the full workflow.
+
+Stop after each phase for user review. **Docs carry current intent, written to be read cold** — write each doc as if authored fresh today, from current intent alone: no narration of how it changed, no meaning that needs the conversation that produced it, no rebuttals to questions only a past discussion raised.
+
+**Current and future only — no graveyards.** Rationale and constraints a fresh author would independently write stay, but approaches the project ruled out or dropped do not. Concretely: each LLD's decisions table is `Decision | Chosen | Rationale`, and the Rationale states why the current choice is right rather than why other options were wrong. Do not add an "Alternatives Considered" column, a "Resolved" list of settled questions, or body prose narrating what was tried and abandoned. A property of the world that explains the design ("GitHub Actions' cron trigger drops most occurrences") is current intent and stays; the project's path to discovering it does not. Open questions about *future* work stay.
+
+**Memory vs. intent.** Before saving durable project knowledge to agent or tool memory, test whether it is project *intent* — would a fresh agent, in any tool, next session, need it to build this system correctly? If yes, record it in the arrow (HLD / LLD / EARS / decision doc), which travels and cascades — not in private, per-tool memory, where intent escapes the arrow. Knowledge about the user or how they like to work stays in memory.
+
+### Navigation
+
+| What you need | Where to look |
+|---|---|
+| High-level design | `docs/high-level-design.md` |
+| Design tree (sub-HLDs, LLDs, their specs) | `docs/intent/` — one folder per node |
+| EARS specs | beside each design doc as `{node}-specs.md` in the node's folder under `docs/intent/` |
+| Decision docs | `docs/decisions/` (project-level) and `docs/intent/<segment>/decisions/` |
+
+### Terminology
+
+- **HLD**: High-Level Design — single project-level doc at `docs/high-level-design.md`.
+- **LLD**: Low-Level Design — detailed component design doc in `docs/intent/`. The design layer is a recursive tree: the root is the HLD, leaf LLDs own EARS, and a component deep enough to outgrow one doc becomes a sub-HLD (HLD-shaped, owns no EARS) with children beneath it. "HLD" and "LLD" are roles by position; depth-2 (one HLD over flat leaf LLDs) is the default.
+- **EARS**: Easy Approach to Requirements Syntax — structured one-line requirements beside each design doc as `{node}-specs.md` in the node's folder under `docs/intent/`. IDs are path-concatenated — the root-to-leaf path of the owning segment plus a number — so a prefix grep gathers a subtree. Markers: `[x]` implemented, `[ ]` active gap, `[D]` deferred.
+- **Arrow**: the unidirectional chain from vision to code (HLD → LLDs → EARS → Tests → Code). Strictly a DAG of intent.
+- **Arrow segment**: the territory owned by one leaf LLD — the LLD itself plus the specs, tests, and code that cite its EARS IDs. The boundary is the leaf prefix. Within-segment cascade is free; across-segment cascade pauses.
+- **Cascade**: propagating a change downstream through the arrow so adjacent levels stay coherent.
+
+### Code annotations
+
+Annotate code and tests with `@spec` comments citing EARS IDs:
+
+```
+// @spec AUTH-UI-001, AUTH-UI-002
+```
+
+Place the annotation at the *entry point of the behavior's implementation graph* — the topmost function or module owning the specified behavior, not every helper. When a behavior spans multiple subsystems (UI + API + database, for example), annotate at the entry point in each subsystem. Tests follow the same rule: annotate the test that directly exercises the spec, not every inner assertion.
